@@ -1,251 +1,41 @@
-# 🤖 TutorBot — Sistema de Asesorías Académicas
+# TutorBot | Gestión de tutorías académicas
 
-Automatización construida en **n8n** que conecta estudiantes y tutores mediante
-Telegram, usando **Google Sheets** como base de datos y un motor de asignación
-que cruza materia + disponibilidad para eliminar la coordinación manual de
-tutorías.
+Proyecto académico de automatización que facilita la coordinación entre estudiantes y tutores mediante bots de Telegram, flujos de n8n y Google Sheets.
 
-> Repositorio: `Proyecto_TutorBot_Anderson_Mariana
+## ¿Qué hace?
 
----
+- Permite a estudiantes solicitar, consultar y cancelar tutorías desde Telegram.
+- Busca tutores según la materia y la disponibilidad registrada.
+- Permite a tutores consultar y actualizar el estado de sus tutorías.
+- Registra solicitudes y estados en Google Sheets.
+- Incluye flujos para recordatorios y reportes periódicos.
 
-## 1. Descripción del proyecto
+Los estados contemplados son: `Solicitada`, `Asignada`, `Confirmada`, `Finalizada` y `Cancelada`. El comportamiento depende de la configuración de los flujos y de la hoja de cálculo.
 
-En la coordinación académica tradicional, estudiantes y tutores se organizan
-por correo o mensajes informales, lo que genera cruces de horario, materias
-desatendidas y cero trazabilidad. **TutorBot** automatiza todo el ciclo de
-vida de una asesoría —solicitud, asignación, confirmación, recordatorio y
-cierre— a través de dos bots de Telegram (uno para estudiantes y otro para
-tutores) orquestados por n8n.
+## Tecnologías
 
-### Objetivos
+- n8n
+- Telegram Bot API
+- Google Sheets
+- Workflows JSON
 
-- Integrar Telegram + Google Sheets + lógica de asignación en un solo flujo.
-- Asociar automáticamente materia, tutor y horario libre.
-- Ofrecer una interfaz conversacional para que el estudiante se autogestione
-  (solicitar, consultar, cancelar).
-- Controlar el estado de cada tutoría: `Solicitada → Asignada → Confirmada → Finalizada`
-  (o `Cancelada`).
-- Generar reportes automáticos para la coordinación académica.
-- Validar disponibilidad en tiempo real y evitar doble reserva.
+## Estructura
 
-### Resultado esperado
+- `workflows/TutorBot_-_Reportes_y_Recordatorios.json`: portal del estudiante, asignación, recordatorios y reporte semanal.
+- `workflows/TutorBot_-_Portal_Tutor.json`: consulta y actualización de tutorías por parte del tutor.
+- `TUTOR.json`: archivo adicional incluido en el proyecto.
+- `docs/capturas/`: imágenes de apoyo.
 
-| Meta | Descripción |
-|---|---|
-| ⏱️ -90% tiempo de asignación | El motor de asignación busca tutor + horario en segundos. |
-| 🔍 Trazabilidad total | Toda tutoría queda registrada en `TUTORIAS` con estado y timestamps. |
-| 📈 Escalabilidad | El modelo de datos soporta cientos de tutores/estudiantes sin cambios de lógica. |
-| 🙂 Experiencia guiada | El estudiante nunca necesita manual: todo es menú numérico (wizard). |
+## Configuración
 
----
+1. Crea una instancia de n8n y dos bots de Telegram: uno para estudiantes y otro para tutores.
+2. Crea tu propia hoja de Google Sheets con pestañas `TUTORES`, `DISPONIBILIDAD`, `TUTORIAS`, `SESSIONS` y `SESSIONS_TUTOR`, usando los encabezados descritos en los workflows.
+3. Importa los archivos JSON desde `workflows/` en n8n.
+4. Configura tus credenciales de Telegram y Google Sheets en n8n. Actualiza en los nodos el identificador de tu hoja y el chat del coordinador.
+5. Revisa los horarios de los nodos programados, activa los flujos y realiza pruebas con tus propios bots y datos.
 
-## 2. Arquitectura del sistema
+> Por seguridad, este repositorio no comparte la hoja de cálculo ni credenciales funcionales. Usa recursos propios y guarda tokens y datos personales fuera del repositorio.
 
-```mermaid
-flowchart LR
-    EST[👨‍🎓 Estudiante] -- Telegram --> BOT1["Bot Estudiante\n(Telegram Trigger)"]
-    TUT[👨‍🏫 Tutor] -- Telegram --> BOT2["Bot Tutor\n(Telegram Trigger)"]
+## Alcance
 
-    BOT1 --> N8N[(Motor n8n)]
-    BOT2 --> N8N
-
-    N8N <--> SHEETS[(Google Sheets\nTutorBot_DB)]
-
-    CRON1[⏰ Trigger diario 6:00 AM] --> N8N
-    CRON2[📅 Trigger semanal lunes 7:00 AM] --> N8N
-
-    N8N -- Recordatorios / Notificaciones --> EST
-    N8N -- Notificaciones --> TUT
-    N8N -- Reporte semanal --> COORD[🧑‍💼 Coordinación académica]
-```
-
-El sistema está compuesto por **2 flujos de n8n** (archivos incluidos en
-[`/workflows`](./workflows)) que comparten la misma base de datos en Google
-Sheets:
-
-| Archivo | Rol | Disparadores |
-|---|---|---|
-| [`TutorBot_-_Reportes_y_Recordatorios.json`](./workflows/TutorBot_-_Reportes_y_Recordatorios.json) | **Portal del Estudiante** + motor de asignación + recordatorios + reporte semanal | Telegram Trigger (bot estudiante), Schedule Trigger diario 6:00 AM, Schedule Trigger semanal lunes 7:00 AM |
-| [`TutorBot_-_Portal_Tutor.json`](./workflows/TutorBot_-_Portal_Tutor.json) | **Portal del Tutor**: confirmar / finalizar / cancelar tutorías validando su ID | Telegram Trigger (bot tutor) |
-
----
-
-## 3. Modelo de datos (Google Sheets — `TutorBot_DB`)
-
-| Hoja | Columnas | Uso |
-|---|---|---|
-| **TUTORES** | `id_tutor`, `nombre`, `especialidad_materias`, `estado` (Activo/Inactivo), `telegram_chat_id` | Catálogo de tutores y materias que dictan. |
-| **DISPONIBILIDAD** | `id_dispo`, `id_tutor`, `dia_semana`, `hora_inicio`, `hora_fin`, `estado` (Libre/Ocupado) | Agenda semanal recurrente de cada tutor. |
-| **TUTORIAS** | `id_tutoria`, `id_estudiante`, `id_tutor`, `materia`, `fecha`, `hora`, `estado`, `id_dispo` | Registro histórico de cada asesoría (trazabilidad). |
-| **SESSIONS** | `telegram_user`, `pantalla_actual`, `paso_actual`, `datos_parciales` | Estado del wizard del **estudiante** (multi-paso). |
-| **SESSIONS_TUTOR** | `telegram_user`, `pantalla_actual`, `paso_actual`, `datos_parciales` | Estado del wizard del **tutor**. |
-
-
-### Máquina de estados de una tutoría
-
-```mermaid
-stateDiagram-v2
-    [*] --> Solicitada
-    Solicitada --> Asignada: Motor de Asignación encuentra tutor libre
-    Asignada --> Confirmada: Tutor confirma por su bot
-    Asignada --> Cancelada: Estudiante o tutor cancela
-    Confirmada --> Finalizada: Trigger diario detecta fecha vencida
-    Confirmada --> Cancelada: Estudiante o tutor cancela
-    Finalizada --> [*]
-    Cancelada --> [*]
-```
-
----
-
-## 4. Flujos guiados (Wizard)
-
-### 4.1 Portal del Estudiante — `TutorBot_-_Reportes_y_Recordatorios.json`
-
-```mermaid
-flowchart TD
-    A[/ "/start" o mensaje /] --> B[Motor de Estados\nlee SESSIONS]
-    B --> C{Switch Rutas}
-    C -->|menu| D["📋 Menú:\n1 Solicitar 2 Consultar 3 Cancelar"]
-    C -->|inicio_solicitud| E[Pantalla Materias]
-    E --> F[Captura Materia]
-    F --> G[Captura Fecha YYYY-MM-DD]
-    G --> H[Motor de Asignación\ncruza materia + día + disponibilidad]
-    H -->|hay candidato| I[Confirmación al estudiante]
-    H -->|sin candidato| G
-    I --> J[Registrar Solicitud\nestado = Asignada]
-    J --> K[Notificar Tutor por Telegram]
-    C -->|consultar| L[Leer Mis Tutorías]
-    C -->|cancelar_lista| M[Pantalla Cancelar\nlistar tutorías cancelables]
-    M --> N[Cancelar Tutoría\nliberar horario]
-```
-
-Pasos del flujo **"Solicitar Tutoría"**:
-
-1. **Materia** – el bot muestra las materias disponibles (según tutores activos).
-2. **Fecha** – el usuario ingresa la fecha en formato `YYYY-MM-DD`.
-3. **Búsqueda** – el *Motor de Asignación* cruza materia + día de la semana +
-   franja `Libre` en `DISPONIBILIDAD`.
-4. **Confirmación** – el usuario confirma el tutor y horario sugerido.
-5. **Notificación** – la tutoría se registra como `Asignada` en `TUTORIAS` y
-   se notifica al tutor por su bot.
-
-### 4.2 Recordatorios y reportes automáticos (mismo archivo)
-
-- **Trigger diario 6:00 AM** → `Generar Tareas Diarias`: envía recordatorio a
-  estudiante y tutor si la tutoría es hoy (`Asignada`/`Confirmada`), y marca
-  para finalizar las tutorías cuya fecha ya venció.
-- **Trigger semanal (lunes 7:00 AM)** → `Generar Reporte Semanal`: cuenta las
-  tutorías de los últimos 7 días por estado, materia y tutor, y envía el
-  resumen a la coordinación académica por Telegram.
-
-
-### 4.3 Portal del Tutor — `TutorBot_-_Portal_Tutor.json`
-
-```mermaid
-flowchart TD
-    A[Mensaje del tutor] --> B[Leer Sesión Tutor]
-    B --> C[Motor de Estados Tutor]
-    C --> D{Rutas de Tutor}
-    D -->|identificación| E[Verificar ID Tutor\ncontra hoja TUTORES]
-    D -->|menú| F["📋 Menú:\n1 Mis tutorías 2 Confirmar 3 Finalizar 4 Cancelar"]
-    F --> G[Confirmar: pide ID tutoría → valida → marca Confirmada]
-    F --> H[Finalizar: pide ID tutoría → valida → marca Finalizada + libera horario]
-    F --> I[Cancelar: pide ID tutoría → valida → marca Cancelada + libera horario]
-    G --> J[Notificar al estudiante]
-    H --> J
-    I --> J
-```
-
-El tutor primero se identifica con su `id_tutor` (validado contra la hoja
-`TUTORES`); una vez identificado, cada acción (confirmar / finalizar /
-cancelar) pide el `id_tutoria`, valida que pertenezca a ese tutor y actualiza
-el estado correspondiente en `TUTORIAS`, liberando el slot en
-`DISPONIBILIDAD` cuando aplica.
-
----
-
-## 5. Instalación y configuración
-
-### 5.1 Requisitos
-
-- Instancia de **n8n** (Cloud o self-hosted) ≥ 1.4x.
-- Dos bots de Telegram creados con [@BotFather](https://t.me/BotFather):
-  uno para **estudiantes** y otro para **tutores** (obtén el `Bot Token` de
-  cada uno).
-- Una hoja de cálculo de **Google Sheets** llamada `TutorBot_DB` con las 5
-  hojas descritas en la sección 3 (encabezados exactos en la primera fila).
-- Cuenta de Google con credencial **OAuth2** habilitada para la API de
-  Google Sheets.
-
-### 5.2 Pasos
-
-1. **Crear la base de datos**: duplica/crea `TutorBot_DB` en Google Sheets
-   con las hojas `TUTORES`, `DISPONIBILIDAD`, `TUTORIAS`, `SESSIONS` y
-   `SESSIONS_TUTOR`, usando las columnas de la sección 3.
-2. **Importar los flujos** en n8n:
-   `Workflows → Import from File` y selecciona cada `.json` de
-   [`/workflows`](./workflows).
-3. **Configurar credenciales**:
-   - En cada nodo `Telegram Trigger` / `Telegram`, asigna la credencial
-     `Telegram API` correspondiente (bot de estudiante en
-     *Reportes y Recordatorios*, bot de tutor en *Portal Tutor*).
-   - En cada nodo `Google Sheets`, asigna tu credencial
-     `Google Sheets OAuth2` y actualiza el `documentId` para que apunte a tu
-     copia de `TutorBot_DB`.
-4. **Actualizar el `chat_id` del coordinador** en el nodo
-   `Generar Reporte Semanal` (ver nota en 4.2).
-5. **Activar ambos workflows** (toggle *Active* en la esquina superior).
-6. **Configurar el webhook de Telegram**: al activar el workflow, n8n
-   registra automáticamente el webhook del `Telegram Trigger`; verifica con
-   `https://api.telegram.org/bot<token>/getWebhookInfo`.
-7. **Probar**: escribe `/start` a cada bot y recorre el wizard completo
-   (solicitar → confirmar → finalizar) verificando que `TUTORIAS` y
-   `DISPONIBILIDAD` se actualicen correctamente.
-
-### 5.3 Capturas del flujo
-
-![](docs/capturas/canvas-portal-estudiante.png)
-![](docs/capturas/canvas-portal-tutor.png)
-![](docs/capturas/credenciales-google-sheets.png)
-![](docs/capturas/credenciales-telegram.png)
-![](docs/capturas/sheets-tutorbot-db.png)
-![](docs/capturas/telegram-01-start.png)
-![](docs/capturas/telegram-02-solicitar-materia.png)
-![](docs/capturas/telegram-03-fecha.png)
-![](docs/capturas/telegram-04-confirmacion.png)
-![](docs/capturas/telegram-06-consultar.png)
-![](docs/capturas/telegram-07-cancelar.png)
-![](docs/capturas/tutor-01-identificacion.png)
-![](docs/capturas/tutor-02-confirmar.png)
-![](docs/capturas/tutor-03-finalizar.png)
-
-```
-docs/
-└── capturas/
-    ├── Todas las imagenes de soporte del proyecto
-```
-
----
-
-## 6. Estructura del repositorio
-
-```
-Proyecto_TutorBot_ApellidoNombre/
-├── README.md
-├── workflows/
-│   ├── TutorBot_-_Reportes_y_Recordatorios.json   # Portal estudiante + reportes + recordatorios
-│   └── TutorBot_-_Portal_Tutor.json               # Portal tutor
-└── docs/
-    └── capturas/                                   # Screenshots del canvas y del bot
-```
-
----
-
-## 7. Link de Sheets
-
-(https://docs.google.com/spreadsheets/d/1HHuLoi-cLJtpQ9evuGu0qHDU9dBfRi_6eZsmCtnF2yk/edit?usp=sharing)
-
-
----
-Tutor.json es el de la evaluacion
+Trabajo académico desarrollado en colaboración por Anderson Buitrago y Mariana Colmenares. Los workflows requieren configuración de credenciales e infraestructura propia antes de ejecutarse.
